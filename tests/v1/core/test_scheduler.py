@@ -82,6 +82,22 @@ def test_finish_request():
         assert len(scheduler.waiting) == 9 - i
 
 
+def test_scheduler_reports_aborted_subset_for_one_step():
+    scheduler = create_scheduler()
+    stopped, cancelled, failed = create_requests(num_requests=3)
+    for request, status in [
+        (stopped, RequestStatus.FINISHED_STOPPED),
+        (cancelled, RequestStatus.FINISHED_ABORTED),
+        (failed, RequestStatus.FINISHED_ERROR),
+    ]:
+        scheduler.add_request(request)
+        scheduler.finish_requests(request.request_id, status)
+    step = scheduler.schedule()
+    assert step.finished_req_ids == {stopped.request_id, cancelled.request_id, failed.request_id}
+    assert step.aborted_req_ids == {cancelled.request_id, failed.request_id}
+    assert scheduler.schedule().aborted_req_ids is None
+
+
 def test_finish_request_emits_final_token_counts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -266,6 +266,9 @@ class SchedulerOutput:
     # Rows whose latent tables begin with the DCP resident scratch prefix.
     dsa_dcp_compact_req_ids: set[str] | None = None
 
+    # Subset of finished_req_ids whose work was cancelled or failed.
+    aborted_req_ids: set[str] | None = None
+
     # P-side requests whose final prompt hidden state should be returned to the
     # scheduler after this step.
     capture_final_hidden_req_ids: ClassVar[set[str] | None] = None

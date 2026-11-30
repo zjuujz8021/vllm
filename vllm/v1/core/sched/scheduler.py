@@ -1588,6 +1588,7 @@ class Scheduler(SchedulerInterface):
         # NOTE: We shouldn't do self.finished_req_ids.clear() here because
         # it will also affect the scheduler output.
         self.finished_req_ids = set()
+        scheduler_output.aborted_req_ids = self.__dict__.pop("_aborted_req_ids", None)
 
     def _update_request_as_session(
         self, session: Request, update: StreamingUpdate
@@ -2712,6 +2713,12 @@ class Scheduler(SchedulerInterface):
         self.encoder_cache_manager.free(request)
         request_id = request.request_id
         self.finished_req_ids.add(request_id)
+        if request.status in (
+            RequestStatus.FINISHED_ABORTED,
+            RequestStatus.FINISHED_ERROR,
+            RequestStatus.FINISHED_IGNORED,
+        ):
+            self.__dict__.setdefault("_aborted_req_ids", set()).add(request_id)
         if self.finished_req_ids_dict is not None:
             self.finished_req_ids_dict[request.client_index].add(request_id)
 
