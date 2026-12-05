@@ -14,6 +14,7 @@ from vllm.v1.core.dsa_shared_pool import (
     DSASharedBundleAllocator,
     PrefillLayerBundlePool,
     dsa_block_pool_index,
+    dsa_dcp_reserved_blocks,
     dsa_scratch_blocks_for_topk,
     dsa_shared_block_layout,
     layerwise_prefill_bank_count,
@@ -232,6 +233,20 @@ class KVCacheCoordinator(ABC):
                         dsa_scratch_rows,
                     )
                     manager.scratch_blocks = scratch_blocks
+                    dcp_size = getattr(manager.kv_cache_spec, "dsa_dcp_size", None)
+                    if dcp_size and dcp_size > 1:
+                        scratch, fixed_prompt = dsa_dcp_reserved_blocks(
+                            scratch_blocks,
+                            scratch_block_size,
+                            dcp_size,
+                            getattr(manager.block_pool, "blocks_per_bundle", 1),
+                            getattr(
+                                manager.kv_cache_spec,
+                                "dsa_compact_startup_resident_prompt_tokens",
+                                0,
+                            ),
+                        )
+                        manager.dcp_live_origin_blocks = scratch + fixed_prompt
                     logger.info(
                         "DSA latent scratch blocks: topk=%d spec_tokens=%d "
                         "rows=%d block_size=%d scratch_blocks=%d.",
