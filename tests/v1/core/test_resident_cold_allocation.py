@@ -27,9 +27,11 @@ def manager(dcp_size=1):
         "is_compact_external",
         "_compact_required_indices",
         "_get_num_missing_blocks",
+        "get_num_blocks_to_allocate",
         "get_num_blocks_to_allocate_compact_external",
         "allocate_new_computed_blocks_compact_external",
         "_allocate_compact_request_blocks",
+        "allocate_new_blocks",
         "allocate_new_blocks_compact_external",
         "remove_saved_decode_window_blocks",
     }
@@ -104,7 +106,7 @@ def test_long_cold_admission_retains_sparse_scratch_and_null_middle():
 
 
 @pytest.mark.parametrize("dcp_size", [4, 8])
-@pytest.mark.parametrize("fixed_pages", [0, 32])
+@pytest.mark.parametrize("fixed_pages", [0, 34])
 def test_dcp_scratch_and_live_allocations_are_disjoint(dcp_size, fixed_pages):
     allocator, issued = manager(dcp_size)
     allocator.dcp_live_origin_blocks += fixed_pages
@@ -131,3 +133,20 @@ def test_dcp_scratch_and_live_allocations_are_disjoint(dcp_size, fixed_pages):
     assert allocator.remove_saved_decode_window_blocks("r", length - 1) == 2
     assert blocks[:origin] == reserved and blocks[live_block_index] == live_block
     assert all(not block.is_null for block in freed)
+
+    # Observe both scheduler passes as decode grows into the next live bundle.
+    reads = []
+
+    class TracedPageTable(list):
+        def __getitem__(self, index):
+            reads.append(index)
+            return super().__getitem__(index)
+
+    allocator.req_to_blocks["r"] = TracedPageTable(blocks)
+    next_length = length + 2 * allocator.block_size
+    required = allocator.get_num_blocks_to_allocate(
+        "r", next_length, [], length, next_length
+    )
+    new_blocks = allocator.allocate_new_blocks("r", next_length, next_length)
+    assert len(new_blocks) == required == 2
+    assert set(range(allocator.scratch_blocks, origin)).isdisjoint(reads)

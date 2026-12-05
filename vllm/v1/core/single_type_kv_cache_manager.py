@@ -543,7 +543,7 @@ class DSALatentManager(FullAttentionManager):
         force_compact: bool = False,
         released_blocks: int = 0,
     ) -> list[int]:
-        """Return physical latent rows required by the current allocation.
+        """Return latent block table indices to check for missing pages.
 
         During compact decode, reserved rows hold sparse-retrieval scratch and
         the fixed prompt region. Live rows hold newly computed decode positions.
@@ -568,6 +568,7 @@ class DSALatentManager(FullAttentionManager):
             self._round_down_to_bundle(prefix_tokens // self.block_size),
             released_blocks,
         )
+        prefix_to_check = reserved_end
         if force_compact:
             # A bootstrap shadow forward needs the final prompt bundle as well
             # as every live tail block requested by this scheduler step.
@@ -575,7 +576,11 @@ class DSALatentManager(FullAttentionManager):
             tail_start = min(
                 tail_start, self._round_down_to_bundle(final_prompt_idx)
             )
-        return list(range(reserved_end)) + list(
+        elif offset > self.scratch_blocks:
+            # DCP admission allocated the fixed prompt pages. They remain owned
+            # until the request is freed, so only recheck scratch and live pages.
+            prefix_to_check = self._round_up_to_bundle(self.scratch_blocks)
+        return list(range(prefix_to_check)) + list(
             range(max(reserved_end, offset + tail_start), offset + required_blocks)
         )
 
